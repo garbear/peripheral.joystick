@@ -10,10 +10,13 @@
 #include <cerrno>
 #include <chrono>
 #include <unistd.h>
+#include <zlib.h>
 
 namespace
 {
 constexpr size_t USB_REPORT_SIZE = 64;
+constexpr size_t BT_REPORT_SIZE = 78;
+constexpr uint8_t HID_INPUT_PREFIX = 0xa1;
 constexpr unsigned int BUTTON_COUNT = 13;
 constexpr unsigned int AXIS_COUNT = 8;
 
@@ -25,6 +28,18 @@ constexpr std::array<std::pair<unsigned int, unsigned int>, BUTTON_COUNT> BUTTON
 constexpr std::array<unsigned int, 6> AXIS_BYTES{{1, 2, 5, 3, 4, 6}};
 constexpr std::array<int, 9> HAT_X{{0, 1, 1, 1, 0, -1, -1, -1, 0}};
 constexpr std::array<int, 9> HAT_Y{{-1, -1, 0, 1, 1, 1, 0, -1, 0}};
+
+bool ValidBluetoothReport(const uint8_t* packet)
+{
+  if (packet[0] != 0x31)
+    return false;
+  const size_t payload = BT_REPORT_SIZE - 4;
+  const uLong crc = crc32(crc32(0, &HID_INPUT_PREFIX, 1), packet, payload);
+  for (size_t i = 0; i < 4; ++i)
+    if (packet[payload + i] != ((crc >> (8 * i)) & 0xff))
+      return false;
+  return true;
+}
 }
 
 bool JOYSTICK::CDualSenseInputReport::Read(int fd, JOYSTICK_INPUT_REPORT& report)
@@ -37,7 +52,7 @@ bool JOYSTICK::CDualSenseInputReport::Read(int fd, JOYSTICK_INPUT_REPORT& report
   // A hidraw read has no timestamp. A packet received after an empty queue
   // is at least as recent as our previous nonblocking read of that queue.
   const int64_t earliestUs = m_lastDrainUs;
-  std::array<uint8_t, USB_REPORT_SIZE + 1> packet{};
+  std::array<uint8_t, BT_REPORT_SIZE + 1> packet{};
   std::array<uint8_t, USB_REPORT_SIZE> latest{};
   bool hasReport = false;
   for (;;)
@@ -57,15 +72,22 @@ bool JOYSTICK::CDualSenseInputReport::Read(int fd, JOYSTICK_INPUT_REPORT& report
       m_lastDrainUs = 0;
       return false;
     }
-    if (size != USB_REPORT_SIZE || packet[0] != 1 || (packet[8] & 0x0f) > 8)
+    // The Bluetooth header adds a byte ahead of the common controls. Its
+    // rolling report number is in the high nibble of that extra byte.
+    const bool bluetooth = m_transport == Transport::Bluetooth;
+    const auto controls = packet.begin() + (bluetooth ? 1 : 0);
+    if ((bluetooth && (size != BT_REPORT_SIZE || !ValidBluetoothReport(packet.data()))) ||
+        (!bluetooth && (size != USB_REPORT_SIZE || packet[0] != 1)) ||
+        (controls[8] & 0x0f) > 8)
     {
       hasReport = false;
       continue;
     }
-    if (packet[7] == m_sequence)
+    const int sequence = bluetooth ? packet[1] >> 4 : packet[7];
+    if (sequence == m_sequence)
       continue;
-    m_sequence = packet[7];
-    std::copy_n(packet.begin(), latest.size(), latest.begin());
+    m_sequence = sequence;
+    std::copy_n(controls, latest.size(), latest.begin());
     hasReport = true;
   }
   if (!hasReport || earliestUs == 0)

@@ -103,7 +103,7 @@ namespace JOYSTICK
 #endif
 
 #if defined(HAVE_PERIPHERAL_INPUT_REPORT)
-    void OpenInputReports(udev_device* gamepad);
+    void OpenInputReports(udev_device* gamepad, unsigned short bus);
     bool m_supportsInputReports = false;
     int m_reportFd = -1;
     CDualSenseInputReport m_inputReports;
