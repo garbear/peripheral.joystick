@@ -49,6 +49,9 @@ public:
   void RevertButtonMap(const kodi::addon::Joystick& joystick) override;
   void ResetButtonMap(const kodi::addon::Joystick& joystick, const std::string& controller_id) override;
   void PowerOffJoystick(unsigned int index) override;
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+  PERIPHERAL_ERROR GetJoystickInputReport(unsigned int index, JOYSTICK_INPUT_REPORT& report) override;
+#endif
 #if defined(HAVE_PERIPHERAL_JOYSTICK_BATTERY)
   PERIPHERAL_ERROR GetJoystickBattery(unsigned int index, JOYSTICK_BATTERY& battery) override;
 #endif

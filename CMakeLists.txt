@@ -35,6 +35,15 @@ if(HAVE_PERIPHERAL_JOYSTICK_MOTION)
   add_definitions(-DHAVE_PERIPHERAL_JOYSTICK_MOTION)
 endif()
 
+set(CMAKE_REQUIRED_INCLUDES ${KODI_INCLUDE_DIR} ${KODI_INCLUDE_DIR}/..)
+check_cxx_source_compiles("#include <kodi/c-api/addon-instance/peripheral.h>
+int main() { JOYSTICK_INPUT_REPORT report{}; return report.button_count; }"
+                          HAVE_PERIPHERAL_INPUT_REPORT)
+unset(CMAKE_REQUIRED_INCLUDES)
+if(HAVE_PERIPHERAL_INPUT_REPORT)
+  add_definitions(-DHAVE_PERIPHERAL_INPUT_REPORT)
+endif()
+
 set(JOYSTICK_SOURCES src/addon.cpp
                      src/api/IJoystickInterface.cpp
                      src/api/Joystick.cpp
@@ -238,6 +247,17 @@ if(UDEV_FOUND)
                                src/api/udev/JoystickUdev.cpp)
   list(APPEND JOYSTICK_HEADERS src/api/udev/JoystickInterfaceUdev.h
                                src/api/udev/JoystickUdev.h)
+
+  if(HAVE_PERIPHERAL_INPUT_REPORT)
+    list(APPEND JOYSTICK_SOURCES src/api/udev/DualSenseInputReport.cpp)
+    list(APPEND JOYSTICK_HEADERS src/api/udev/DualSenseInputReport.h)
+    if(BUILD_TESTING)
+      enable_testing()
+      add_executable(test-dualsense-report tests/TestDualSenseInputReport.cpp
+                                           src/api/udev/DualSenseInputReport.cpp)
+      add_test(NAME DualSenseInputReport COMMAND test-dualsense-report)
+    endif()
+  endif()
 
   list(APPEND DEPLIBS ${UDEV_LIBRARIES})
 endif()

@@ -81,6 +81,13 @@ namespace JOYSTICK
     virtual bool GetBattery(JOYSTICK_BATTERY& battery) { return false; }
 #endif
 
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+    virtual PERIPHERAL_ERROR GetInputReport(JOYSTICK_INPUT_REPORT& report)
+    {
+      return PERIPHERAL_ERROR_NOT_IMPLEMENTED;
+    }
+#endif
+
   protected:
     /*!
      * Implemented by derived class to scan for events
