@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <zlib.h>
 
 int main()
 {
@@ -61,6 +62,39 @@ int main()
   sendPacket();
   assert(!reader.Read(sockets[1], report));
   assert(report.timestamp_us == 0);
+  JOYSTICK::CDualSenseInputReport wireless(JOYSTICK::CDualSenseInputReport::Transport::Bluetooth);
+  std::array<uint8_t, 78> bt{};
+  bt[0] = 0x31;
+  bt[7] = 255; // R2
+  bt[8] = 1;   // This byte stays constant on the Bluetooth controller.
+  bt[9] = 0x28; // Cross and neutral d-pad
+  const auto sendBluetooth = [&](bool valid) {
+    const uint8_t prefix = 0xa1;
+    const auto crc = crc32(crc32(0, &prefix, 1), bt.data(), bt.size() - 4);
+    for (size_t i = 0; i < 4; ++i)
+      bt[bt.size() - 4 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    if (!valid)
+      bt.back() ^= 1;
+    assert(write(sockets[0], bt.data(), bt.size()) == static_cast<ssize_t>(bt.size()));
+  };
+  assert(!wireless.Read(sockets[1], report));
+  for (int seq = 0; seq < 32; ++seq)
+  {
+    bt[1] = static_cast<uint8_t>((seq << 4) | 1);
+    sendBluetooth(true);
+    assert(wireless.Read(sockets[1], report));
+    assert(buttons[0] == 1 && axes[5] == 1.0f && report.timestamp_us > 0);
+  }
+  sendBluetooth(true);
+  assert(!wireless.Read(sockets[1], report)); // Duplicate
+  bt[1] = 1;
+  bt[7] = 0;
+  bt[9] = 8;
+  sendBluetooth(false);
+  assert(!wireless.Read(sockets[1], report) && report.timestamp_us == 0);
+  sendBluetooth(true);
+  assert(wireless.Read(sockets[1], report) && buttons[0] == 0 && axes[5] == -1.0f);
+  assert(!wireless.Read(sockets[1], report) && report.timestamp_us == 0);
   close(sockets[0]);
   close(sockets[1]);
   assert(!reader.Read(sockets[1], report));

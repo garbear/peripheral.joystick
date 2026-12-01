@@ -526,7 +526,7 @@ void CJoystickUdev::CloseMotionSensor()
 #endif
 
 #if defined(HAVE_PERIPHERAL_INPUT_REPORT)
-void CJoystickUdev::OpenInputReports(udev_device* gamepad)
+void CJoystickUdev::OpenInputReports(udev_device* gamepad, unsigned short bus)
 {
   udev_device* hid = udev_device_get_parent_with_subsystem_devtype(gamepad, "hid", nullptr);
   if (!hid || !udev_device_get_driver(hid) || strcmp(udev_device_get_driver(hid), "playstation") != 0)
@@ -553,9 +553,13 @@ void CJoystickUdev::OpenInputReports(udev_device* gamepad)
     if (m_reportFd >= 0)
     {
       hidraw_devinfo info{};
-      if (ioctl(m_reportFd, HIDIOCGRAWINFO, &info) == 0 && info.bustype == BUS_USB &&
+      if (ioctl(m_reportFd, HIDIOCGRAWINFO, &info) == 0 && info.bustype == bus &&
           info.vendor == VendorID() && info.product == ProductID())
+      {
+        m_inputReports = CDualSenseInputReport(bus == BUS_BLUETOOTH ?
+            CDualSenseInputReport::Transport::Bluetooth : CDualSenseInputReport::Transport::USB);
         break;
+      }
       close(m_reportFd);
       m_reportFd = INVALID_FD;
     }
@@ -626,9 +630,9 @@ bool CJoystickUdev::GetProperties()
     std::sprintf(val, "%x", id[ID_PRODUCT]);
     SetProductID(strtol(val, NULL, 16));
 #if defined(HAVE_PERIPHERAL_INPUT_REPORT)
-    // Sony DualSense USB, using the hid-playstation gamepad layout.
-    if (id[ID_BUS] == BUS_USB && id[ID_VENDOR] == 0x054c && id[ID_PRODUCT] == 0x0ce6)
-      OpenInputReports(m_dev);
+    if ((id[ID_BUS] == BUS_USB || id[ID_BUS] == BUS_BLUETOOTH) &&
+        id[ID_VENDOR] == 0x054c && id[ID_PRODUCT] == 0x0ce6)
+      OpenInputReports(m_dev, id[ID_BUS]);
 #endif
   }
 
