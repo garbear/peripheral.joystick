@@ -20,6 +20,9 @@
 #include <libudev.h>
 #include <limits.h>
 #include <linux/input.h>
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+#include <linux/hidraw.h>
+#endif
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
@@ -121,6 +124,13 @@ bool CJoystickUdev::Initialize(void)
 
 void CJoystickUdev::Close(void)
 {
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+  if (m_reportFd >= 0)
+  {
+    close(m_reportFd);
+    m_reportFd = INVALID_FD;
+  }
+#endif
   if (m_fd >= 0)
   {
     close(m_fd);
@@ -515,6 +525,56 @@ void CJoystickUdev::CloseMotionSensor()
 }
 #endif
 
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+void CJoystickUdev::OpenInputReports(udev_device* gamepad)
+{
+  udev_device* hid = udev_device_get_parent_with_subsystem_devtype(gamepad, "hid", nullptr);
+  if (!hid || !udev_device_get_driver(hid) || strcmp(udev_device_get_driver(hid), "playstation") != 0)
+    return;
+
+  m_supportsInputReports = true;
+  udev* context = udev_device_get_udev(gamepad);
+  udev_enumerate* devices = udev_enumerate_new(context);
+  if (!devices)
+    return;
+  udev_enumerate_add_match_subsystem(devices, "hidraw");
+  udev_enumerate_add_match_parent(devices, hid);
+  udev_enumerate_scan_devices(devices);
+  udev_list_entry* entry;
+  udev_list_entry_foreach(entry, udev_enumerate_get_list_entry(devices))
+  {
+    udev_device* raw = udev_device_new_from_syspath(context, udev_list_entry_get_name(entry));
+    if (!raw)
+      continue;
+    const char* path = udev_device_get_devnode(raw);
+    if (path)
+      m_reportFd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    udev_device_unref(raw);
+    if (m_reportFd >= 0)
+    {
+      hidraw_devinfo info{};
+      if (ioctl(m_reportFd, HIDIOCGRAWINFO, &info) == 0 && info.bustype == BUS_USB &&
+          info.vendor == VendorID() && info.product == ProductID())
+        break;
+      close(m_reportFd);
+      m_reportFd = INVALID_FD;
+    }
+  }
+  udev_enumerate_unref(devices);
+}
+
+PERIPHERAL_ERROR CJoystickUdev::GetInputReport(JOYSTICK_INPUT_REPORT& report)
+{
+  if (!m_supportsInputReports)
+    return PERIPHERAL_ERROR_NOT_IMPLEMENTED;
+
+  report.timestamp_us = 0;
+  if (m_reportFd >= 0)
+    m_inputReports.Read(m_reportFd, report);
+  return PERIPHERAL_NO_ERROR;
+}
+#endif
+
 bool CJoystickUdev::OpenJoystick()
 {
   unsigned long evbit[NBITS(EV_MAX)]   = { };
@@ -565,6 +625,11 @@ bool CJoystickUdev::GetProperties()
 
     std::sprintf(val, "%x", id[ID_PRODUCT]);
     SetProductID(strtol(val, NULL, 16));
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+    // Sony DualSense USB, using the hid-playstation gamepad layout.
+    if (id[ID_BUS] == BUS_USB && id[ID_VENDOR] == 0x054c && id[ID_PRODUCT] == 0x0ce6)
+      OpenInputReports(m_dev);
+#endif
   }
 
   struct stat st;

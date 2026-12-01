@@ -199,4 +199,13 @@ PERIPHERAL_ERROR CPeripheralJoystick::GetJoystickBattery(unsigned int index, JOY
 }
 #endif
 
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+PERIPHERAL_ERROR CPeripheralJoystick::GetJoystickInputReport(unsigned int index,
+                                                             JOYSTICK_INPUT_REPORT& report)
+{
+  JoystickPtr joystick = CJoystickManager::Get().GetJoystick(index);
+  return joystick ? joystick->GetInputReport(report) : PERIPHERAL_ERROR_NOT_CONNECTED;
+}
+#endif
+
 ADDONCREATOR(CPeripheralJoystick) // Don't touch this!

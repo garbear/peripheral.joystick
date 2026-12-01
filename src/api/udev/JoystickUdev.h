@@ -29,6 +29,9 @@
  */
 
 #include "api/Joystick.h"
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+#include "DualSenseInputReport.h"
+#endif
 
 #include <array>
 #include <chrono>
@@ -63,6 +66,10 @@ namespace JOYSTICK
     virtual bool GetBattery(JOYSTICK_BATTERY& battery) override;
 #endif
 
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+    PERIPHERAL_ERROR GetInputReport(JOYSTICK_INPUT_REPORT& report) override;
+#endif
+
     // udev API
     bool IsInitialized() const { return m_bInitialized; }
 
@@ -93,6 +100,13 @@ namespace JOYSTICK
     void ScanMotionEvents();
     void ReportMotion();
     void CloseMotionSensor();
+#endif
+
+#if defined(HAVE_PERIPHERAL_INPUT_REPORT)
+    void OpenInputReports(udev_device* gamepad);
+    bool m_supportsInputReports = false;
+    int m_reportFd = -1;
+    CDualSenseInputReport m_inputReports;
 #endif
 
     // Udev properties
