@@ -38,11 +38,7 @@ namespace JOYSTICK
     void RemoveResource(const std::string& strPath);
 
     bool GetAppearance(const CDevice& deviceInfo, std::string& controllerId) const;
-    bool SetAppearance(const CDevice& deviceInfo, const std::string& controllerId);
     bool GetIgnoredPrimitives(const CDevice& deviceInfo, PrimitiveVector& primitives) const;
-    void SetIgnoredPrimitives(const CDevice& deviceInfo, const PrimitiveVector& primitives);
-
-    void Revert(const CDevice& deviceInfo);
 
   private:
     typedef std::map<CDevice, DevicePtr>   DeviceMap;
@@ -53,7 +49,6 @@ namespace JOYSTICK
 
     // Resource parameters
     DeviceMap   m_devices;
-    DeviceMap   m_originalDevices;
     ResourceMap m_resources;
   };
 
@@ -69,6 +64,10 @@ namespace JOYSTICK
     virtual ~CJustABunchOfFiles(void);
 
     // implementation of IDatabase
+    CalibrationReadResult GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                               MotionCalibration& motion) override;
+    bool SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                              const std::optional<MotionCalibration>& motion) override;
     virtual bool GetAppearance(const kodi::addon::Joystick& driverInfo, std::string& controllerId) override;
     virtual bool SetAppearance(const kodi::addon::Joystick& driverInfo, const std::string& controllerId) override;
     virtual const ButtonMap& GetButtonMap(const kodi::addon::Joystick& driverInfo) override;
@@ -97,7 +96,7 @@ namespace JOYSTICK
      *
      * \return true if the path exists or was created
      */
-    bool GetResourcePath(const kodi::addon::Joystick& deviceInfo, std::string& resourcePath) const;
+    bool GetResourcePath(const kodi::addon::Joystick& deviceInfo, std::string& resourcePath, bool createFolder = true) const;
 
     DevicePtr CreateDevice(const CDevice& deviceInfo) const;
 

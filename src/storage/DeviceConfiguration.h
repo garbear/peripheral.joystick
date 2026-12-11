@@ -8,11 +8,13 @@
 
 #pragma once
 
+#include "MotionCalibration.h"
 #include "PrimitiveConfiguration.h"
 #include "StorageTypes.h"
 #include "buttonmapper/ButtonMapTypes.h"
 
 #include <map>
+#include <optional>
 #include <string>
 
 namespace JOYSTICK
@@ -26,6 +28,11 @@ namespace JOYSTICK
     ~CDeviceConfiguration(void) = default;
 
     void Reset(void);
+
+    void ResetBindings();
+
+    const std::optional<MotionCalibration>& GetMotionCalibration() const { return m_motion; }
+    void SetMotionCalibration(const std::optional<MotionCalibration>& motion) { m_motion = motion; }
 
     bool IsEmpty() const;
 
@@ -50,6 +57,7 @@ namespace JOYSTICK
   private:
     // Configuration parameters
     std::string m_appearance;
+    std::optional<MotionCalibration> m_motion;
     AxisConfigurationMap m_axes;
     ButtonConfigurationMap m_buttons;
   };

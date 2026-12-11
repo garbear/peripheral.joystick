@@ -16,11 +16,66 @@
 #include "storage/StorageUtils.h"
 
 #include <cstdlib>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <utility>
 
 #include <tinyxml2.h>
 
 using namespace JOYSTICK;
+
+namespace
+{
+template<typename... Values>
+void WriteValues(tinyxml2::XMLElement& element, const char* name, double first, Values... rest)
+{
+  std::ostringstream stream;
+  stream.imbue(std::locale::classic());
+  stream << std::setprecision(std::numeric_limits<double>::max_digits10) << first;
+  ((stream << ' ' << rest), ...);
+  element.SetAttribute(name, stream.str().c_str());
+}
+
+template<typename... Values>
+bool ReadValues(const tinyxml2::XMLElement& element, const char* name, Values&... values)
+{
+  const char* attribute = element.Attribute(name);
+  if (!attribute)
+    return false;
+
+  std::istringstream stream(attribute);
+  stream.imbue(std::locale::classic());
+  if (!(stream >> ... >> values))
+    return false;
+
+  stream >> std::ws;
+  return stream.eof();
+}
+
+void WriteMotion(const MotionCalibration& motion, tinyxml2::XMLElement& configuration)
+{
+  auto* element = configuration.GetDocument()->NewElement(BUTTONMAP_XML_ELEM_MOTION);
+  const auto& q = motion.neutralOrientation;
+  const auto& bias = motion.gyroBias;
+  WriteValues(*element, "neutral", q[0], q[1], q[2], q[3]);
+  WriteValues(*element, "gyro_bias", bias[0], bias[1], bias[2]);
+  WriteValues(*element, "accelerometer_noise", motion.accelerometerNoise);
+  WriteValues(*element, "gyro_noise", motion.gyroNoise);
+  configuration.InsertEndChild(element);
+}
+
+bool ReadMotion(const tinyxml2::XMLElement& element, MotionCalibration& motion)
+{
+  auto& q = motion.neutralOrientation;
+  auto& bias = motion.gyroBias;
+  return ReadValues(element, "neutral", q[0], q[1], q[2], q[3]) &&
+         ReadValues(element, "gyro_bias", bias[0], bias[1], bias[2]) &&
+         ReadValues(element, "accelerometer_noise", motion.accelerometerNoise) &&
+         ReadValues(element, "gyro_noise", motion.gyroNoise) && motion.IsValid();
+}
+}
 
 bool CDeviceXml::Serialize(const CDevice& record, tinyxml2::XMLElement* pElement)
 {
@@ -117,6 +172,9 @@ bool CDeviceXml::SerializeConfig(const CDeviceConfiguration& config, tinyxml2::X
   if (!SerializeAppearance(controllerId, configurationElem))
     return false;
 
+  if (config.GetMotionCalibration())
+    WriteMotion(*config.GetMotionCalibration(), *configurationElem);
+
   for (const auto& axis : config.Axes())
   {
     if (!SerializeAxis(axis.first, axis.second, configurationElem))
@@ -147,6 +205,15 @@ bool CDeviceXml::DeserializeConfig(const tinyxml2::XMLElement* pElement, CDevice
         return false;
 
       config.SetAppearance(controllerId);
+    }
+
+    if (const auto* element = pDevice->FirstChildElement(BUTTONMAP_XML_ELEM_MOTION))
+    {
+      MotionCalibration motion{};
+      if (ReadMotion(*element, motion))
+        config.SetMotionCalibration(motion);
+      else
+        esyslog("Ignoring invalid <%s> calibration", BUTTONMAP_XML_ELEM_MOTION);
     }
 
     const tinyxml2::XMLElement* pAxis = pDevice->FirstChildElement(BUTTONMAP_XML_ELEM_AXIS);

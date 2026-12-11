@@ -8,9 +8,11 @@
 
 #pragma once
 
+#include "MotionCalibration.h"
 #include "StorageTypes.h"
 #include "buttonmapper/ButtonMapTypes.h"
 
+#include <optional>
 #include <string>
 
 namespace kodi
@@ -51,6 +53,18 @@ namespace JOYSTICK
      * \copydoc CStorageManager::SetAppearance()
      */
     virtual bool SetAppearance(const kodi::addon::Joystick& driverInfo, const std::string& controllerId) = 0;
+
+    virtual CalibrationReadResult GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                                       MotionCalibration& motion)
+    {
+      return CalibrationReadResult::NOT_FOUND;
+    }
+
+    virtual bool SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                      const std::optional<MotionCalibration>& motion)
+    {
+      return false;
+    }
 
     /*!
      * \copydoc CStorageManager::GetFeatures()

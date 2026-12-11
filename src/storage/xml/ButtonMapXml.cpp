@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -69,9 +71,6 @@ bool CButtonMapXml::Load(void)
 
   const tinyxml2::XMLElement* pController = pDevice->FirstChildElement(BUTTONMAP_XML_ELEM_CONTROLLER);
 
-  if (!pController)
-    dsyslog("Device \"%s\": can't find <%s> tag", m_device->Name().c_str(), BUTTONMAP_XML_ELEM_CONTROLLER);
-
   // For logging purposes
   unsigned int totalFeatureCount = 0;
 
@@ -107,7 +106,7 @@ bool CButtonMapXml::Load(void)
   return true;
 }
 
-bool CButtonMapXml::Save(void) const
+bool CButtonMapXml::Save(const CDevice& device, const ButtonMap& buttonMap) const
 {
   tinyxml2::XMLDocument xmlFile;
 
@@ -132,17 +131,33 @@ bool CButtonMapXml::Save(void) const
   if (deviceElem == NULL)
     return false;
 
-  CDeviceXml::Serialize(*m_device, deviceElem);
-
-  if (!SerializeButtonMaps(deviceElem))
+  if (!CDeviceXml::Serialize(device, deviceElem) || !SerializeButtonMaps(buttonMap, deviceElem))
     return false;
 
-  return xmlFile.SaveFile(m_strResourcePath.c_str());
+  tinyxml2::XMLPrinter printer;
+  xmlFile.Print(&printer);
+  const auto temporary = m_strResourcePath + ".tmp";
+  std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+  if (!output)
+    return false;
+  output.write(printer.CStr(), printer.CStrSize() - 1);
+  output.close();
+  std::error_code error;
+  if (output)
+  {
+    std::filesystem::rename(temporary, m_strResourcePath, error);
+    if (!error)
+      return true;
+  }
+
+  esyslog("Failed to save button map %s", m_strResourcePath.c_str());
+  std::filesystem::remove(temporary, error);
+  return false;
 }
 
-bool CButtonMapXml::SerializeButtonMaps(tinyxml2::XMLElement* pElement) const
+bool CButtonMapXml::SerializeButtonMaps(const ButtonMap& buttonMap, tinyxml2::XMLElement* pElement) const
 {
-  for (ButtonMap::const_iterator it = m_buttonMap.begin(); it != m_buttonMap.end(); ++it)
+  for (ButtonMap::const_iterator it = buttonMap.begin(); it != buttonMap.end(); ++it)
   {
     const ControllerID& controllerId = it->first;
     const FeatureVector& features = it->second;

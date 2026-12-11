@@ -10,19 +10,37 @@
 #include "Device.h"
 
 #include <algorithm>
+#include <cmath>
+#include <numeric>
 
 using namespace JOYSTICK;
 
+bool MotionCalibration::IsValid() const
+{
+  const double normSquared = std::inner_product(neutralOrientation.begin(), neutralOrientation.end(),
+                                                neutralOrientation.begin(), 0.0);
+  return std::abs(normSquared - 1.0) <= 1e-6 &&
+         std::all_of(gyroBias.begin(), gyroBias.end(), [](double v) { return std::isfinite(v); }) &&
+         std::isfinite(accelerometerNoise) && accelerometerNoise >= 0 &&
+         std::isfinite(gyroNoise) && gyroNoise >= 0;
+}
+
 void CDeviceConfiguration::Reset(void)
 {
+  m_motion.reset();
   m_appearance.clear();
+  ResetBindings();
+}
+
+void CDeviceConfiguration::ResetBindings()
+{
   m_axes.clear();
   m_buttons.clear();
 }
 
 bool CDeviceConfiguration::IsEmpty() const
 {
-  return m_appearance.empty() &&
+  return m_appearance.empty() && !m_motion &&
          m_axes.empty() &&
          m_buttons.empty();
 }
