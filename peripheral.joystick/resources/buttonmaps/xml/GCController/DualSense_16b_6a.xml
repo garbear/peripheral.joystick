@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<buttonmap>
+    <device name="DualSense" provider="GCController" buttoncount="16" axiscount="6">
+        <configuration>
+            <appearance id="game.controller.ps5.dualsense"/>
+            <motion>
+                <neutral w="0.99602762858138016" x="-0.08774638407969057" y="0" z="-0.015150418591298984"/>
+                <gyro_bias x="-0.0011276787307661798" y="-0.00097594285374365502" z="0.0002672224480488579"/>
+                <accelerometer_noise rms="0.016050988727111769"/>
+                <gyro_noise rms="0.00068075864365054308"/>
+            </motion>
+        </configuration>
+    </device>
+</buttonmap>

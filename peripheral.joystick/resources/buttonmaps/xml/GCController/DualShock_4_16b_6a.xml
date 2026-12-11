@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<buttonmap>
+    <device name="DualShock 4" provider="GCController" buttoncount="16" axiscount="6">
+        <configuration>
+            <appearance id="game.controller.ps4.dualshock4"/>
+            <motion>
+                <neutral w="0.99333884203879264" x="-0.11521617616898058" y="0" z="-0.0017825953070607573"/>
+                <gyro_bias x="-0.0073994401279115635" y="-0.002710640904757955" z="0.015530431934629881"/>
+                <accelerometer_noise rms="0.038502383411004738"/>
+                <gyro_noise rms="0.0017923321194621552"/>
+            </motion>
+        </configuration>
+    </device>
+</buttonmap>
