@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<buttonmap>
+    <device name="DualShock 4" provider="GCController" buttoncount="16" axiscount="6">
+        <configuration>
+            <appearance id="game.controller.ps4.dualshock4"/>
+        </configuration>
+    </device>
+</buttonmap>
