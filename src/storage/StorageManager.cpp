@@ -127,6 +127,27 @@ bool CStorageManager::SetAppearance(const kodi::addon::Joystick& joystick, const
   return bSuccess;
 }
 
+CalibrationReadResult CStorageManager::GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                                            MotionCalibration& motion)
+{
+  for (const auto& database : m_databases)
+  {
+    const auto result = database->GetMotionCalibration(joystick, motion);
+    if (result != CalibrationReadResult::NOT_FOUND)
+      return result;
+  }
+  return CalibrationReadResult::NOT_FOUND;
+}
+
+bool CStorageManager::SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                           const std::optional<MotionCalibration>& motion)
+{
+  for (const auto& database : m_databases)
+    if (database->SetMotionCalibration(joystick, motion))
+      return true;
+  return false;
+}
+
 void CStorageManager::GetFeatures(const kodi::addon::Joystick& joystick,
                                   const std::string& strControllerId,
                                   FeatureVector& features)

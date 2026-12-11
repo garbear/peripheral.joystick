@@ -8,12 +8,14 @@
 
 #pragma once
 
+#include "MotionCalibration.h"
 #include "StorageTypes.h"
 #include "buttonmapper/ButtonMapTypes.h"
 #include "buttonmapper/JoystickFamily.h"
 #include "utils/CommonMacros.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 class CPeripheralJoystick;
@@ -102,6 +104,10 @@ namespace JOYSTICK
      * false on error
      */
     bool SetAppearance(const kodi::addon::Joystick& joystick, const std::string& controllerId);
+
+    CalibrationReadResult GetMotionCalibration(const kodi::addon::Joystick& joystick, MotionCalibration& motion);
+    bool SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                              const std::optional<MotionCalibration>& motion);
 
     /*!
      * \brief Get the map of features to driver primitives from a storage backend

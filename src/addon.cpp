@@ -127,6 +127,42 @@ PERIPHERAL_ERROR CPeripheralJoystick::SetAppearance(const kodi::addon::Joystick&
   return PERIPHERAL_NO_ERROR;
 }
 
+#if defined(HAVE_PERIPHERAL_MOTION_CALIBRATION)
+PERIPHERAL_ERROR CPeripheralJoystick::GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                                           JOYSTICK_MOTION_CALIBRATION& calibration)
+{
+  MotionCalibration motion{};
+  const auto result = CStorageManager::Get().GetMotionCalibration(joystick, motion);
+  if (result != CalibrationReadResult::FOUND)
+    return result == CalibrationReadResult::NOT_FOUND ? PERIPHERAL_ERROR_NOT_FOUND : PERIPHERAL_ERROR_FAILED;
+
+  std::copy(motion.neutralOrientation.begin(), motion.neutralOrientation.end(), calibration.neutral_orientation);
+  std::copy(motion.gyroBias.begin(), motion.gyroBias.end(), calibration.gyro_bias);
+  calibration.accelerometer_noise = motion.accelerometerNoise;
+  calibration.gyro_noise = motion.gyroNoise;
+  return PERIPHERAL_NO_ERROR;
+}
+
+PERIPHERAL_ERROR CPeripheralJoystick::SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                                           const JOYSTICK_MOTION_CALIBRATION* calibration)
+{
+  std::optional<MotionCalibration> motion;
+  if (calibration)
+  {
+    motion.emplace();
+    std::copy_n(calibration->neutral_orientation, motion->neutralOrientation.size(), motion->neutralOrientation.begin());
+    std::copy_n(calibration->gyro_bias, motion->gyroBias.size(), motion->gyroBias.begin());
+    motion->accelerometerNoise = calibration->accelerometer_noise;
+    motion->gyroNoise = calibration->gyro_noise;
+    if (!motion->IsValid())
+      return PERIPHERAL_ERROR_INVALID_PARAMETERS;
+  }
+  return CStorageManager::Get().SetMotionCalibration(joystick, motion) ? PERIPHERAL_NO_ERROR :
+                                                                        PERIPHERAL_ERROR_FAILED;
+}
+
+#endif
+
 PERIPHERAL_ERROR CPeripheralJoystick::GetFeatures(const kodi::addon::Joystick& joystick,
                                                   const std::string& controller_id,
                                                   std::vector<kodi::addon::JoystickFeature>& features)
