@@ -32,6 +32,30 @@ If motion is still unavailable, reconnect the controller or restart Kodi.
 The `uaccess` tag grants access to the active local session. Headless
 installations may need separate permissions for the account that runs Kodi.
 
+## Motion calibration in button maps
+
+A device's `configuration` may contain a `motion` element alongside its
+`appearance`. Accepting a stationary calibration writes one child element per measurement.
+
+| Element | Measurement |
+| --- | --- |
+| `neutral` | Unit quaternion with named `w`, `x`, `y` and `z` components, rotating resting body axes into a gravity-aligned frame with arbitrary heading. |
+| `gyro_bias` | Stationary angular rate in right-handed sensor axes, in rad/s with named `x`, `y` and `z` components. Kodi subtracts it before applying the sensor mount. |
+| `accelerometer_noise` | `rms` magnitude of specific-force fluctuations about the mean, in m/s². |
+| `gyro_noise` | `rms` magnitude of angular-rate fluctuations about the mean, in rad/s. |
+
+```xml
+<motion>
+  <neutral w="1" x="0" y="0" z="0"/>
+  <gyro_bias x="-0.001" y="0.002" z="0"/>
+  <accelerometer_noise rms="0.022"/>
+  <gyro_noise rms="0.0008"/>
+</motion>
+```
+
+The button-map identity can match multiple controllers of the same model.
+Each connection starts with the stored estimate and maintains its own live bias.
+
 ## Building
 
 Building this add-on requires Kodi's internal CMake-based build system for binary add-ons. If you are cross-compiling or just packaging the add-on, it is recommended that you use the Makefile provided with Kodi.

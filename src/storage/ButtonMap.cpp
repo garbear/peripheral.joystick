@@ -26,7 +26,6 @@ static constexpr std::chrono::seconds RESOURCE_LIFETIME = std::chrono::seconds(2
 CButtonMap::CButtonMap(const std::string& strResourcePath, IControllerHelper *controllerHelper) :
   m_strResourcePath(strResourcePath),
   m_device(std::move(std::make_shared<CDevice>())),
-  m_bModified(false),
   m_controllerHelper(controllerHelper)
 {
 }
@@ -34,7 +33,6 @@ CButtonMap::CButtonMap(const std::string& strResourcePath, IControllerHelper *co
 CButtonMap::CButtonMap(const std::string& strResourcePath, const DevicePtr& device, IControllerHelper *controllerHelper) :
   m_strResourcePath(strResourcePath),
   m_device(device),
-  m_bModified(false),
   m_controllerHelper(controllerHelper)
 {
 }
@@ -46,7 +44,7 @@ bool CButtonMap::IsValid(void) const
 
 const ButtonMap& CButtonMap::GetButtonMap()
 {
-  if (!m_bModified)
+  if (!m_originalDevice)
     Refresh();
 
   return m_buttonMap;
@@ -54,9 +52,7 @@ const ButtonMap& CButtonMap::GetButtonMap()
 
 void CButtonMap::MapFeatures(const std::string& controllerId, const FeatureVector& features)
 {
-  // Create a backup to allow revert
-  if (m_originalButtonMap.empty())
-    m_originalButtonMap = m_buttonMap;
+  BeginEdit();
 
   // Update axis configurations
   m_device->Configuration().SetAxisConfigs(features);
@@ -64,10 +60,7 @@ void CButtonMap::MapFeatures(const std::string& controllerId, const FeatureVecto
   // Merge new features
   FeatureVector& myFeatures = m_buttonMap[controllerId];
   for (const auto& newFeature : features)
-  {
     MergeFeature(newFeature, myFeatures, controllerId);
-    m_bModified = true;
-  }
 
   std::sort(myFeatures.begin(), myFeatures.end(),
     [](const kodi::addon::JoystickFeature& lhs, const kodi::addon::JoystickFeature& rhs)
@@ -76,13 +69,51 @@ void CButtonMap::MapFeatures(const std::string& controllerId, const FeatureVecto
     });
 }
 
+void CButtonMap::BeginEdit()
+{
+  if (!m_originalDevice)
+  {
+    m_originalDevice = std::make_shared<CDevice>(*m_device);
+    m_originalButtonMap = m_buttonMap;
+  }
+}
+
+void CButtonMap::SetAppearance(const std::string& controllerId)
+{
+  BeginEdit();
+  m_device->Configuration().SetAppearance(controllerId);
+}
+
+void CButtonMap::SetIgnoredPrimitives(const PrimitiveVector& primitives)
+{
+  BeginEdit();
+  m_device->Configuration().SetIgnoredPrimitives(primitives);
+}
+
+bool CButtonMap::SaveMotionCalibration(const std::optional<MotionCalibration>& motion)
+{
+  if (motion && !motion->IsValid())
+    return false;
+
+  CDevice committed = m_originalDevice ? *m_originalDevice : *m_device;
+  committed.Configuration().SetMotionCalibration(motion);
+  if (!Save(committed, m_originalDevice ? m_originalButtonMap : m_buttonMap))
+    return false;
+
+  m_device->Configuration().SetMotionCalibration(motion);
+  if (m_originalDevice)
+    m_originalDevice->Configuration().SetMotionCalibration(motion);
+  m_timestamp = std::chrono::steady_clock::now();
+  return true;
+}
+
 bool CButtonMap::SaveButtonMap()
 {
-  if (Save())
+  if (Save(*m_device, m_buttonMap))
   {
     m_timestamp = std::chrono::steady_clock::now();
     m_originalButtonMap.clear();
-    m_bModified = false;
+    m_originalDevice.reset();
     return true;
   }
 
@@ -91,9 +122,11 @@ bool CButtonMap::SaveButtonMap()
 
 bool CButtonMap::RevertButtonMap()
 {
-  if (!m_originalButtonMap.empty())
+  if (m_originalDevice)
   {
-    m_buttonMap = m_originalButtonMap;
+    m_device->Configuration() = m_originalDevice->Configuration();
+    m_originalDevice.reset();
+    m_buttonMap = std::move(m_originalButtonMap);
     return true;
   }
 
@@ -102,15 +135,15 @@ bool CButtonMap::RevertButtonMap()
 
 bool CButtonMap::ResetButtonMap(const std::string& controllerId)
 {
-  FeatureVector& features = m_buttonMap[controllerId];
+  auto& configuration = m_device->Configuration();
+  if (m_buttonMap.count(controllerId) == 0 && configuration.Axes().empty() &&
+      configuration.Buttons().empty())
+    return false;
 
-  if (!features.empty())
-  {
-    features.clear();
-    return SaveButtonMap();
-  }
-
-  return false;
+  BeginEdit();
+  configuration.ResetBindings();
+  m_buttonMap.erase(controllerId);
+  return SaveButtonMap();
 }
 
 bool CButtonMap::Refresh(void)

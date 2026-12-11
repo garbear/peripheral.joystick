@@ -13,6 +13,7 @@
 #include "log/Log.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <kodi/tools/StringUtils.h>
 
 using namespace JOYSTICK;
@@ -52,13 +53,23 @@ CButtonMap* CResources::GetResource(const CDevice& deviceInfo, bool bCreate)
     std::string resourcePath;
     if (m_database->GetResourcePath(deviceInfo, resourcePath))
     {
-      DevicePtr device = m_database->CreateDevice(deviceInfo);
-      CButtonMap* resource = m_database->CreateResource(resourcePath, device);
-      if (!AddResource(resource))
+      std::error_code error;
+      const bool exists = std::filesystem::exists(resourcePath, error);
+      if (error)
+        return nullptr;
+
+      std::unique_ptr<CButtonMap> resource;
+      if (exists)
       {
-        delete resource;
-        resource = nullptr;
+        resource.reset(m_database->CreateResource(resourcePath));
+        if (!resource->Refresh() || *resource->Device() != deviceInfo)
+          return nullptr;
       }
+      else
+        resource.reset(m_database->CreateResource(resourcePath, m_database->CreateDevice(deviceInfo)));
+
+      if (AddResource(resource.get()))
+        resource.release();
     }
 
     itResource = m_resources.find(deviceInfo);
@@ -75,6 +86,8 @@ bool CResources::AddResource(CButtonMap* resource)
   if (resource != nullptr && resource->IsValid())
   {
     CButtonMap* oldResource = m_resources[*resource->Device()];
+    if (oldResource && oldResource->Path() == resource->Path())
+      return false; // A newly saved resource can already have pending edits.
     delete oldResource;
     m_resources[*resource->Device()] = resource;
     m_devices[*resource->Device()] = resource->Device();
@@ -89,6 +102,7 @@ void CResources::RemoveResource(const std::string& strPath)
   {
     if (it->second->Path() == strPath)
     {
+      m_devices.erase(it->first);
       delete it->second;
       m_resources.erase(it);
       break;
@@ -108,26 +122,6 @@ bool CResources::GetAppearance(const CDevice& deviceInfo, std::string& controlle
   return false;
 }
 
-bool CResources::SetAppearance(const CDevice& deviceInfo, const std::string& controllerId)
-{
-  auto itDevice = m_devices.find(deviceInfo);
-
-  // Ensure resource exists
-  if (itDevice == m_devices.end())
-  {
-    GetResource(deviceInfo, true);
-    itDevice = m_devices.find(deviceInfo);
-  }
-
-  if (itDevice != m_devices.end())
-  {
-    itDevice->second->Configuration().SetAppearance(controllerId);
-    return true;
-  }
-
-  return false;
-}
-
 bool CResources::GetIgnoredPrimitives(const CDevice& deviceInfo, PrimitiveVector& primitives) const
 {
   DevicePtr device = GetDevice(deviceInfo);
@@ -138,44 +132,6 @@ bool CResources::GetIgnoredPrimitives(const CDevice& deviceInfo, PrimitiveVector
   }
 
   return false;
-}
-
-void CResources::SetIgnoredPrimitives(const CDevice& deviceInfo, const PrimitiveVector& primitives)
-{
-  auto itDevice = m_devices.find(deviceInfo);
-  auto itOriginal = m_originalDevices.find(deviceInfo);
-
-  // Ensure resource exists
-  if (itDevice == m_devices.end())
-  {
-    GetResource(deviceInfo, true);
-    itDevice = m_devices.find(deviceInfo);
-  }
-
-  if (itDevice != m_devices.end())
-  {
-    // Create a backup to allow revert
-    if (itOriginal == m_originalDevices.end())
-      m_originalDevices[deviceInfo].reset(new CDevice(*itDevice->second));
-
-    itDevice->second->Configuration().SetIgnoredPrimitives(primitives);
-  }
-}
-
-void CResources::Revert(const CDevice& deviceInfo)
-{
-  CButtonMap* resource = GetResource(deviceInfo, false);
-
-  if (resource)
-    resource->RevertButtonMap();
-
-  auto itOriginal = m_originalDevices.find(deviceInfo);
-
-  if (itOriginal != m_originalDevices.end())
-  {
-    m_devices[deviceInfo]->Configuration() = itOriginal->second->Configuration();
-    m_originalDevices.erase(itOriginal);
-  }
 }
 
 // --- CJustABunchOfFiles ------------------------------------------------------
@@ -218,10 +174,53 @@ bool CJustABunchOfFiles::SetAppearance(const kodi::addon::Joystick& driverInfo, 
 
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
-  if (!m_resources.SetAppearance(driverInfo, controllerId))
+  if (auto* resource = m_resources.GetResource(driverInfo, true))
+  {
+    resource->SetAppearance(controllerId);
+    return true;
+  }
+  return false;
+}
+
+CalibrationReadResult CJustABunchOfFiles::GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                                               MotionCalibration& motion)
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  IndexDirectory(m_strResourcePath, FOLDER_DEPTH);
+  const auto device = m_resources.GetDevice(joystick);
+  if (!device)
+  {
+    std::string path;
+    GetResourcePath(joystick, path, false);
+    std::error_code error;
+    if (std::filesystem::exists(path, error) || error)
+      return CalibrationReadResult::FAILED;
+    return CalibrationReadResult::NOT_FOUND;
+  }
+  if (!device->Configuration().GetMotionCalibration())
+    return CalibrationReadResult::NOT_FOUND;
+
+  motion = *device->Configuration().GetMotionCalibration();
+  return CalibrationReadResult::FOUND;
+}
+
+bool CJustABunchOfFiles::SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                              const std::optional<MotionCalibration>& motion)
+{
+  if (!m_bReadWrite)
     return false;
 
-  return true;
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  IndexDirectory(m_strResourcePath, FOLDER_DEPTH);
+  if (!motion && !m_resources.GetDevice(joystick))
+  {
+    std::string path;
+    GetResourcePath(joystick, path, false);
+    std::error_code error;
+    return !std::filesystem::exists(path, error) && !error;
+  }
+  auto* resource = m_resources.GetResource(joystick, true);
+  return resource && resource->SaveMotionCalibration(motion);
 }
 
 const ButtonMap& CJustABunchOfFiles::GetButtonMap(const kodi::addon::Joystick& driverInfo)
@@ -277,10 +276,12 @@ bool CJustABunchOfFiles::SetIgnoredPrimitives(const kodi::addon::Joystick& drive
 
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
-  // Ensure resource exists
-  m_resources.SetIgnoredPrimitives(driverInfo, primitives);
-
-  return true;
+  if (auto* resource = m_resources.GetResource(driverInfo, true))
+  {
+    resource->SetIgnoredPrimitives(primitives);
+    return true;
+  }
+  return false;
 }
 
 bool CJustABunchOfFiles::SaveButtonMap(const kodi::addon::Joystick& driverInfo)
@@ -309,9 +310,8 @@ bool CJustABunchOfFiles::RevertButtonMap(const kodi::addon::Joystick& driverInfo
 
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
-  m_resources.Revert(device);
-
-  return true;
+  auto* resource = m_resources.GetResource(device, false);
+  return resource && resource->RevertButtonMap();
 }
 
 bool CJustABunchOfFiles::ResetButtonMap(const kodi::addon::Joystick& driverInfo, const std::string& controllerId)
@@ -322,10 +322,6 @@ bool CJustABunchOfFiles::ResetButtonMap(const kodi::addon::Joystick& driverInfo,
   CDevice deviceInfo(driverInfo);
 
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
-
-  DevicePtr device = m_resources.GetDevice(deviceInfo);
-  if (device)
-    device->Configuration().Reset();
 
   CButtonMap* resource = m_resources.GetResource(deviceInfo, false);
 
@@ -373,11 +369,10 @@ void CJustABunchOfFiles::OnAdd(const kodi::vfs::CDirEntry& item)
     CButtonMap* resource = CreateResource(item.Path());
 
     // Load device info
-    if (resource && resource->Refresh())
+    if (resource && resource->Refresh() && resource->IsValid())
     {
-      if (m_resources.AddResource(resource))
-        m_callbacks->OnAdd(resource->Device(), resource->GetButtonMap());
-      else
+      m_callbacks->OnAdd(resource->Device(), resource->GetButtonMap());
+      if (!m_resources.AddResource(resource))
         delete resource;
     }
     else
@@ -390,7 +385,8 @@ void CJustABunchOfFiles::OnRemove(const kodi::vfs::CDirEntry& item)
   m_resources.RemoveResource(item.Path());
 }
 
-bool CJustABunchOfFiles::GetResourcePath(const kodi::addon::Joystick& deviceInfo, std::string& resourcePath) const
+bool CJustABunchOfFiles::GetResourcePath(const kodi::addon::Joystick& deviceInfo,
+                                         std::string& resourcePath, bool createFolder) const
 {
   // Calculate folder path
   std::string strFolder = m_strResourcePath + "/" + deviceInfo.Provider();
@@ -399,7 +395,7 @@ bool CJustABunchOfFiles::GetResourcePath(const kodi::addon::Joystick& deviceInfo
   resourcePath = strFolder + "/" + CStorageUtils::RootFileName(deviceInfo) + m_strExtension;
 
   // Ensure folder path exists
-  return CStorageUtils::EnsureDirectoryExists(strFolder);
+  return !createFolder || CStorageUtils::EnsureDirectoryExists(strFolder);
 }
 
 DevicePtr CJustABunchOfFiles::CreateDevice(const CDevice& deviceInfo) const

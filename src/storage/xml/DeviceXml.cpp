@@ -16,11 +16,86 @@
 #include "storage/StorageUtils.h"
 
 #include <cstdlib>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <utility>
 
 #include <tinyxml2.h>
 
 using namespace JOYSTICK;
+
+namespace
+{
+void WriteValue(tinyxml2::XMLElement& element, const char* name, double value)
+{
+  std::ostringstream stream;
+  stream.imbue(std::locale::classic());
+  stream << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+  element.SetAttribute(name, stream.str().c_str());
+}
+
+template<typename... Values>
+bool ReadValues(const tinyxml2::XMLElement& element, const char* name, Values&... values)
+{
+  const char* attribute = element.Attribute(name);
+  if (!attribute)
+    return false;
+
+  std::istringstream stream(attribute);
+  stream.imbue(std::locale::classic());
+  if (!(stream >> ... >> values))
+    return false;
+
+  stream >> std::ws;
+  return stream.eof();
+}
+
+void WriteMotion(const MotionCalibration& motion, tinyxml2::XMLElement& configuration)
+{
+  auto* element = configuration.InsertNewChildElement(BUTTONMAP_XML_ELEM_MOTION);
+  auto* neutral = element->InsertNewChildElement("neutral");
+  const auto& q = motion.neutralOrientation;
+  WriteValue(*neutral, "w", q[0]);
+  WriteValue(*neutral, "x", q[1]);
+  WriteValue(*neutral, "y", q[2]);
+  WriteValue(*neutral, "z", q[3]);
+
+  auto* bias = element->InsertNewChildElement("gyro_bias");
+  WriteValue(*bias, "x", motion.gyroBias[0]);
+  WriteValue(*bias, "y", motion.gyroBias[1]);
+  WriteValue(*bias, "z", motion.gyroBias[2]);
+
+  WriteValue(*element->InsertNewChildElement("accelerometer_noise"), "rms", motion.accelerometerNoise);
+  WriteValue(*element->InsertNewChildElement("gyro_noise"), "rms", motion.gyroNoise);
+}
+
+bool ReadMotion(const tinyxml2::XMLElement& element, MotionCalibration& motion)
+{
+  auto& q = motion.neutralOrientation;
+  auto& bias = motion.gyroBias;
+  if (element.FirstChildElement())
+  {
+    const auto* neutral = element.FirstChildElement("neutral");
+    const auto* gyroBias = element.FirstChildElement("gyro_bias");
+    const auto* accelerometerNoise = element.FirstChildElement("accelerometer_noise");
+    const auto* gyroNoise = element.FirstChildElement("gyro_noise");
+    return neutral && gyroBias && accelerometerNoise && gyroNoise &&
+           ReadValues(*neutral, "w", q[0]) && ReadValues(*neutral, "x", q[1]) &&
+           ReadValues(*neutral, "y", q[2]) && ReadValues(*neutral, "z", q[3]) &&
+           ReadValues(*gyroBias, "x", bias[0]) && ReadValues(*gyroBias, "y", bias[1]) &&
+           ReadValues(*gyroBias, "z", bias[2]) &&
+           ReadValues(*accelerometerNoise, "rms", motion.accelerometerNoise) &&
+           ReadValues(*gyroNoise, "rms", motion.gyroNoise) && motion.IsValid();
+  }
+
+  return ReadValues(element, "neutral", q[0], q[1], q[2], q[3]) &&
+         ReadValues(element, "gyro_bias", bias[0], bias[1], bias[2]) &&
+         ReadValues(element, "accelerometer_noise", motion.accelerometerNoise) &&
+         ReadValues(element, "gyro_noise", motion.gyroNoise) && motion.IsValid();
+}
+}
 
 bool CDeviceXml::Serialize(const CDevice& record, tinyxml2::XMLElement* pElement)
 {
@@ -117,6 +192,9 @@ bool CDeviceXml::SerializeConfig(const CDeviceConfiguration& config, tinyxml2::X
   if (!SerializeAppearance(controllerId, configurationElem))
     return false;
 
+  if (config.GetMotionCalibration())
+    WriteMotion(*config.GetMotionCalibration(), *configurationElem);
+
   for (const auto& axis : config.Axes())
   {
     if (!SerializeAxis(axis.first, axis.second, configurationElem))
@@ -147,6 +225,15 @@ bool CDeviceXml::DeserializeConfig(const tinyxml2::XMLElement* pElement, CDevice
         return false;
 
       config.SetAppearance(controllerId);
+    }
+
+    if (const auto* element = pDevice->FirstChildElement(BUTTONMAP_XML_ELEM_MOTION))
+    {
+      MotionCalibration motion{};
+      if (ReadMotion(*element, motion))
+        config.SetMotionCalibration(motion);
+      else
+        esyslog("Ignoring invalid <%s> calibration", BUTTONMAP_XML_ELEM_MOTION);
     }
 
     const tinyxml2::XMLElement* pAxis = pDevice->FirstChildElement(BUTTONMAP_XML_ELEM_AXIS);

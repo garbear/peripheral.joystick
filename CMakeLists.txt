@@ -122,6 +122,7 @@ set(JOYSTICK_HEADERS src/addon.h
                      src/storage/Device.h
                      src/storage/IDatabase.h
                      src/storage/JustABunchOfFiles.h
+                     src/storage/MotionCalibration.h
                      src/storage/MouseTranslator.h
                      src/storage/PrimitiveConfiguration.h
                      src/storage/StorageDefinitions.h
@@ -335,6 +336,23 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(test-motion-calibration tests/TestMotionCalibration.cpp
+                 src/storage/ButtonMap.cpp src/storage/Device.cpp src/storage/DeviceConfiguration.cpp
+                 src/storage/StorageUtils.cpp src/storage/MouseTranslator.cpp
+                 src/storage/xml/ButtonMapXml.cpp src/storage/xml/DeviceXml.cpp
+                 src/buttonmapper/ButtonMapTranslator.cpp src/buttonmapper/ButtonMapUtils.cpp
+                 src/api/JoystickTranslator.cpp src/log/Log.cpp src/log/LogConsole.cpp
+                 src/filesystem/DirectoryUtils.cpp src/filesystem/vfs/VFSDirectoryUtils.cpp)
+  if(HAVE_SYSLOG)
+    target_sources(test-motion-calibration PRIVATE src/log/LogSyslog.cpp)
+  endif()
+  target_link_libraries(test-motion-calibration PRIVATE tinyxml2::tinyxml2 Threads::Threads)
+  add_test(NAME MotionCalibration COMMAND test-motion-calibration
+           "${CMAKE_CURRENT_BINARY_DIR}/motion-calibration-test.xml")
+endif()
 
 build_addon(peripheral.joystick JOYSTICK DEPLIBS)
 

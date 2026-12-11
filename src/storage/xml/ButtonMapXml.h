@@ -43,10 +43,10 @@ namespace JOYSTICK
   protected:
     // implementation of CButtonMap
     virtual bool Load(void) override;
-    virtual bool Save(void) const override;
+    virtual bool Save(const CDevice& device, const ButtonMap& buttonMap) const override;
 
   private:
-    bool SerializeButtonMaps(tinyxml2::XMLElement* pElement) const;
+    bool SerializeButtonMaps(const ButtonMap& buttonMap, tinyxml2::XMLElement* pElement) const;
 
     bool Serialize(const FeatureVector& features, tinyxml2::XMLElement* pElement) const;
     bool Deserialize(const tinyxml2::XMLElement* pElement, FeatureVector& features, const std::string& controllerId) const;
