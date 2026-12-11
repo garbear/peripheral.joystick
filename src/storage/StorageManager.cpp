@@ -150,10 +150,11 @@ bool CStorageManager::SetMotionCalibration(const kodi::addon::Joystick& joystick
 
 void CStorageManager::GetFeatures(const kodi::addon::Joystick& joystick,
                                   const std::string& strControllerId,
-                                  FeatureVector& features)
+                                  FeatureVector& features,
+                                  const FeatureVector& defaultFeatures)
 {
   if (m_buttonMapper)
-    m_buttonMapper->GetFeatures(joystick, strControllerId, features);
+    m_buttonMapper->GetFeatures(joystick, strControllerId, features, defaultFeatures);
 }
 
 bool CStorageManager::MapFeatures(const kodi::addon::Joystick& joystick,

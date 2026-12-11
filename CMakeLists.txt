@@ -348,11 +348,14 @@ endif()
 
 if(BUILD_TESTING)
   enable_testing()
-  add_executable(test-motion-calibration tests/TestMotionCalibration.cpp
+  add_executable(test-motion-calibration tests/TestMotionCalibration.cpp tests/TestNativeButtonMap.cpp
                  src/storage/ButtonMap.cpp src/storage/Device.cpp src/storage/DeviceConfiguration.cpp
                  src/storage/StorageUtils.cpp src/storage/MouseTranslator.cpp
                  src/storage/xml/ButtonMapXml.cpp src/storage/xml/DeviceXml.cpp
+                 src/storage/xml/DatabaseXml.cpp src/storage/JustABunchOfFiles.cpp
                  src/buttonmapper/ButtonMapTranslator.cpp src/buttonmapper/ButtonMapUtils.cpp
+                 src/buttonmapper/ButtonMapper.cpp src/buttonmapper/ControllerTransformer.cpp
+                 src/buttonmapper/StringRegistry.cpp src/filesystem/DirectoryCache.cpp
                  src/api/JoystickTranslator.cpp src/log/Log.cpp src/log/LogConsole.cpp
                  src/filesystem/DirectoryUtils.cpp src/filesystem/vfs/VFSDirectoryUtils.cpp)
   if(HAVE_SYSLOG)
@@ -361,6 +364,8 @@ if(BUILD_TESTING)
   target_link_libraries(test-motion-calibration PRIVATE tinyxml2::tinyxml2 Threads::Threads)
   add_test(NAME MotionCalibration COMMAND test-motion-calibration
            "${CMAKE_CURRENT_BINARY_DIR}/motion-calibration-test.xml")
+  add_test(NAME NativeButtonMap COMMAND test-motion-calibration
+           "${CMAKE_CURRENT_BINARY_DIR}/native-buttonmap-test.xml" native)
 endif()
 
 build_addon(peripheral.joystick JOYSTICK DEPLIBS)

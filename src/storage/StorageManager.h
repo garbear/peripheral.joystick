@@ -118,7 +118,8 @@ namespace JOYSTICK
      */
     void GetFeatures(const kodi::addon::Joystick& joystick,
                      const std::string& strDeviceId,
-                     FeatureVector& features);
+                     FeatureVector& features,
+                     const FeatureVector& defaultFeatures = {});
 
     /*!
      * \brief Update button maps

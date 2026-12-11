@@ -46,10 +46,13 @@ IDatabaseCallbacks* CButtonMapper::GetCallbacks()
 
 bool CButtonMapper::GetFeatures(const kodi::addon::Joystick& joystick,
                                 const std::string& strControllerId,
-                                FeatureVector& features)
+                                FeatureVector& features,
+                                const FeatureVector& defaultFeatures)
 {
   // Accumulate available button maps for this device
   ButtonMap accumulatedMap = GetButtonMap(joystick);
+  if (!defaultFeatures.empty())
+    MergeFeatures(accumulatedMap["game.controller.default"], defaultFeatures);
 
   GetFeatures(joystick, std::move(accumulatedMap), strControllerId, features);
 

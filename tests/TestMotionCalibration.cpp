@@ -20,8 +20,15 @@ AddonGlobalInterface* kodi::addon::CPrivateBase::m_interface = nullptr;
 
 using namespace JOYSTICK;
 
+void TestNativeButtonMap(const std::string& path);
+
 int main(int argc, char** argv)
 {
+  if (argc == 3 && std::string(argv[2]) == "native")
+  {
+    TestNativeButtonMap(argv[1]);
+    return 0;
+  }
   assert(argc == 2);
   const std::string path = argv[1];
   constexpr const char* profile = "game.controller.default";
