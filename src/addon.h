@@ -40,6 +40,10 @@ public:
                                         JOYSTICK_MOTION_CALIBRATION& calibration) override;
   PERIPHERAL_ERROR SetMotionCalibration(const kodi::addon::Joystick& joystick,
                                         const JOYSTICK_MOTION_CALIBRATION* calibration) override;
+  PERIPHERAL_ERROR GetFeaturesWithDefaults(const kodi::addon::Joystick& joystick,
+                                           const std::string& controllerId,
+                                           const std::vector<kodi::addon::JoystickFeature>& defaults,
+                                           std::vector<kodi::addon::JoystickFeature>& features) override;
 #endif
   PERIPHERAL_ERROR GetFeatures(const kodi::addon::Joystick& joystick,
                                const std::string& controller_id,

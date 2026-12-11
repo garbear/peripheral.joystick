@@ -41,7 +41,10 @@ namespace JOYSTICK
 
     IDatabaseCallbacks* GetCallbacks();
 
-    bool GetFeatures(const kodi::addon::Joystick& joystick, const std::string& strDeviceId, FeatureVector& features);
+    bool GetFeatures(const kodi::addon::Joystick& joystick,
+                     const std::string& controllerId,
+                     FeatureVector& features,
+                     const FeatureVector& defaultFeatures = {});
     ButtonMap GetButtonMap(const kodi::addon::Joystick& joystick) const;
 
     void RegisterDatabase(const DatabasePtr& database);

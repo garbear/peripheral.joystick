@@ -161,6 +161,15 @@ PERIPHERAL_ERROR CPeripheralJoystick::SetMotionCalibration(const kodi::addon::Jo
                                                                         PERIPHERAL_ERROR_FAILED;
 }
 
+PERIPHERAL_ERROR CPeripheralJoystick::GetFeaturesWithDefaults(
+    const kodi::addon::Joystick& joystick,
+    const std::string& controllerId,
+    const std::vector<kodi::addon::JoystickFeature>& defaults,
+    std::vector<kodi::addon::JoystickFeature>& features)
+{
+  CStorageManager::Get().GetFeatures(joystick, controllerId, features, defaults);
+  return PERIPHERAL_NO_ERROR;
+}
 #endif
 
 PERIPHERAL_ERROR CPeripheralJoystick::GetFeatures(const kodi::addon::Joystick& joystick,
