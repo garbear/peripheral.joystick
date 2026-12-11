@@ -44,6 +44,15 @@ if(HAVE_PERIPHERAL_INPUT_REPORT)
   add_definitions(-DHAVE_PERIPHERAL_INPUT_REPORT)
 endif()
 
+set(CMAKE_REQUIRED_INCLUDES ${KODI_INCLUDE_DIR} ${KODI_INCLUDE_DIR}/..)
+check_cxx_source_compiles("#include <kodi/c-api/addon-instance/peripheral.h>
+int main() { JOYSTICK_MOTION_CALIBRATION calibration{}; return calibration.gyro_noise != 0; }"
+                          HAVE_PERIPHERAL_MOTION_CALIBRATION)
+unset(CMAKE_REQUIRED_INCLUDES)
+if(HAVE_PERIPHERAL_MOTION_CALIBRATION)
+  add_definitions(-DHAVE_PERIPHERAL_MOTION_CALIBRATION)
+endif()
+
 set(JOYSTICK_SOURCES src/addon.cpp
                      src/api/IJoystickInterface.cpp
                      src/api/Joystick.cpp

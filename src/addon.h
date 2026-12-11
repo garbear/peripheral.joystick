@@ -35,6 +35,12 @@ public:
   PERIPHERAL_ERROR GetJoystickInfo(unsigned int index, kodi::addon::Joystick& info) override;
   PERIPHERAL_ERROR GetAppearance(const kodi::addon::Joystick& joystick, std::string& controllerId) override;
   PERIPHERAL_ERROR SetAppearance(const kodi::addon::Joystick& joystick, const std::string& controllerId) override;
+#if defined(HAVE_PERIPHERAL_MOTION_CALIBRATION)
+  PERIPHERAL_ERROR GetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                        JOYSTICK_MOTION_CALIBRATION& calibration) override;
+  PERIPHERAL_ERROR SetMotionCalibration(const kodi::addon::Joystick& joystick,
+                                        const JOYSTICK_MOTION_CALIBRATION* calibration) override;
+#endif
   PERIPHERAL_ERROR GetFeatures(const kodi::addon::Joystick& joystick,
                                const std::string& controller_id,
                                std::vector<kodi::addon::JoystickFeature>& features) override;
